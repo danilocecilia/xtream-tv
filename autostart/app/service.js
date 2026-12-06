@@ -58,6 +58,8 @@ function vigiarApps() {
       appRunning[id] = !!st.running;
       if (antes === true && !st.running) {
         setTimeout(function () {
+          var nosso = nossoNaTela();
+          if (nosso) { diag('fechou.sem-volta', VOLTA_PARA_FMTV[id] + ' fechou, mas ' + nosso + ' esta na tela'); return; }
           outroVisivel(0, function (outro) {
             if (outro) diag('fechou.sem-volta', VOLTA_PARA_FMTV[id] + ' fechou, mas ' + outro + ' esta na tela');
             else { diag('fechou', VOLTA_PARA_FMTV[id] + ' fechou'); launch('saiu-' + VOLTA_PARA_FMTV[id], true); }
@@ -72,7 +74,7 @@ function diag(ev, d) {
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,
-      path: '/diag?v=as6&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
+      path: '/diag?v=as7&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     req.on('error', function () {});
     req.setTimeout(3000, function () { req.abort(); });
@@ -95,7 +97,21 @@ function launch(why, force) {
 
 // Abre o Free My TV so se nenhum app comum estiver na tela. A TV encerra e reinicia este servico
 // quando um app pesado (YouTube) abre; sem esta checagem a sequencia de inicio abria o Free My TV por cima.
+// Apps instalados por Developer Mode (Xtream TV) nao aparecem na API da TV como visiveis. Eles avisam
+// por aqui (http://127.0.0.1:8095/alive?app=...) a cada 5 s enquanto estao na tela.
+var alive = { t: 0, app: '' };
+try {
+  http.createServer(function (req, res) {
+    var m = /[?&]app=([^&]*)/.exec(req.url || '');
+    alive.t = Date.now(); alive.app = m ? decodeURIComponent(m[1]) : '?';
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }); res.end();
+  }).listen(8095, '127.0.0.1');
+} catch (e) { diag('alive.erro', e.message); }
+function nossoNaTela() { return Date.now() - alive.t < 12000 ? alive.app : ''; }
+
 function safeLaunch(why) {
+  var nosso = nossoNaTela();
+  if (nosso) { diag('launch.pulado', why + ': ' + nosso + ' esta na tela'); return; }
   outroVisivel(0, function (outro) {
     if (outro) diag('launch.pulado', why + ': ' + outro + ' esta na tela');
     else launch(why, true);
@@ -154,10 +170,7 @@ exports.onStart = function () {
     setTimeout(function () { safeLaunch('boot+10s'); }, 10000);
     setTimeout(function () { safeLaunch('boot+25s'); }, 25000);
   }
-  setInterval(tick, 1000);
-  setInterval(pollApi, 3000);
   setInterval(vigiarApps, 2000);
-  pollApi();
 };
 exports.onRequest = function () { diag('request', 'servico chamado'); };
 exports.onExit = function () { diag('fim', 'servico encerrado'); };
