@@ -26,17 +26,10 @@ html,body{margin:0;height:100%;background:#000;color:#ddd;font-family:Arial,sans
   }
   document.addEventListener('keydown', function (e) { if (e.keyCode === 10009) exitNow(); });
   try {
-    var x = new XMLHttpRequest();
-    x.open('POST', 'http://127.0.0.1:8080/ws/apps/Netflix', true);
-    x.timeout = 15000;
-    x.setRequestHeader('Content-Type', 'text/plain; charset=utf-8');
-    x.onload = function () {
-      if (x.status === 201 || x.status === 200) { diag('dial.ok', 'HTTP ' + x.status); exitWhenHidden(); }
-      else fail('DIAL respondeu HTTP ' + x.status);
-    };
-    x.onerror = function () { fail('sem resposta do DIAL'); };
-    x.ontimeout = function () { fail('tempo esgotado no DIAL'); };
-    x.send('');
+    // O pedido ao DIAL sai do servico em Node (sem cabecalho Origin); este app so espera a Netflix aparecer.
+    tizen.application.launch('XtvNflxOpn.Service', function () { diag('servico.chamado'); exitWhenHidden(); },
+      function (e) { fail('servico: ' + (e && e.message)); });
+    setTimeout(function () { if (!document.hidden) msg.textContent = 'A Netflix está demorando… Voltar sai.'; }, 12000);
   } catch (e) { fail(e.message); }
 })();
 </script></body></html>

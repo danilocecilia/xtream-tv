@@ -5,6 +5,8 @@
  *   1) inicio do servico (on-boot): abre ao iniciar, aos 10 s e aos 25 s;
  *   2) salto no relogio: intervalo > 15 s entre batidas de 1 s = processo estava suspenso (standby);
  *   3) API local http://127.0.0.1:8001 cai e volta.
+ * Tambem reabre o Free My TV quando um app da lista VOLTA_PARA_FMTV fecha (a Netflix devolve a TV para a
+ * TV ao vivo ao sair), a menos que outro app comum esteja na tela nesse momento.
  * Manda telemetria (sem dados pessoais) ao computador configurado em DIAG, para ajuste.
  */
 var http = require('http');
@@ -16,11 +18,55 @@ var lastLaunch = 0;
 var apiUp = null;
 var lastPs;
 
+// Apps que, ao fechar, devem voltar para o Free My TV (id do Smart Hub).
+var VOLTA_PARA_FMTV = { '11101200001': 'Netflix' };
+// Se algum destes estiver visivel quando o app acima fechar, nao abre o Free My TV por cima.
+var OUTROS = ['111299001912', '3201512006785', '3201901017640', '3201807016597', '3201606009684',
+  '3201512006963', '3201504001965', '3202203026841', 'XtreamTVap.XtreamTV', 'org.tizen.browser'];
+var appRunning = {};
+
+function appState(id, cb) {
+  try {
+    var req = http.get({ host: '127.0.0.1', port: 8001, path: '/api/v2/applications/' + id }, function (res) {
+      var body = '';
+      res.on('data', function (c) { body += c; });
+      res.on('end', function () { try { cb(JSON.parse(body)); } catch (e) { cb(null); } });
+    });
+    req.on('error', function () { cb(null); });
+    req.setTimeout(2000, function () { req.abort(); });
+  } catch (e) { cb(null); }
+}
+
+function outroVisivel(i, cb) {
+  if (i >= OUTROS.length) { cb(null); return; }
+  appState(OUTROS[i], function (st) {
+    if (st && st.running && st.visible) cb(OUTROS[i]); else outroVisivel(i + 1, cb);
+  });
+}
+
+function vigiarApps() {
+  Object.keys(VOLTA_PARA_FMTV).forEach(function (id) {
+    appState(id, function (st) {
+      if (!st) return;
+      var antes = appRunning[id];
+      appRunning[id] = !!st.running;
+      if (antes === true && !st.running) {
+        setTimeout(function () {
+          outroVisivel(0, function (outro) {
+            if (outro) diag('fechou.sem-volta', VOLTA_PARA_FMTV[id] + ' fechou, mas ' + outro + ' esta na tela');
+            else { diag('fechou', VOLTA_PARA_FMTV[id] + ' fechou'); launch('saiu-' + VOLTA_PARA_FMTV[id], true); }
+          });
+        }, 1200);
+      }
+    });
+  });
+}
+
 function diag(ev, d) {
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,
-      path: '/diag?v=as1&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
+      path: '/diag?v=as2&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     req.on('error', function () {});
     req.setTimeout(3000, function () { req.abort(); });
@@ -86,6 +132,7 @@ exports.onStart = function () {
   setTimeout(function () { launch('boot+25s', true); }, 25000);
   setInterval(tick, 1000);
   setInterval(pollApi, 3000);
+  setInterval(vigiarApps, 2000);
   pollApi();
 };
 exports.onRequest = function () { diag('request', 'servico chamado'); };
