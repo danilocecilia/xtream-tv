@@ -7,7 +7,8 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
+  var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
   var K = {
@@ -557,11 +558,32 @@
   }
 
   /* ---------------- teclas ---------------- */
+  function hardExit() {
+    try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { /* fora da TV */ }
+  }
+  // Ao sair, volta para quem abriu o app (o Free My TV), e nao para a TV ao vivo da Samsung.
   function exitApp() {
-    try { history.back(); } catch (e) { /* ignora */ }
-    setTimeout(function () {
-      try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { /* ignora */ }
-    }, 600);
+    if (location.protocol !== 'file:') {            // modulo do TizenBrew: volta para a tela do TizenBrew
+      try { history.back(); } catch (e) { /* ignora */ }
+      setTimeout(hardExit, 600);
+      return;
+    }
+    stopVideo();
+    var app = null, target = '';
+    try { app = window.tizen.application.getCurrentApplication(); } catch (e) { /* fora da TV */ }
+    if (!app) return;
+    try {
+      var rc = app.getRequestedAppControl();
+      if (rc && rc.callerAppId && rc.callerAppId !== app.appInfo.id) target = rc.callerAppId;
+    } catch (e) { /* sem quem chamou */ }
+    if (!target) { try { if (window.tizen.application.getAppInfo(HOME_APP)) target = HOME_APP; } catch (e) { /* nao instalado */ } }
+    diag('sair', { volta: target || '(sistema)' });
+    if (!target) { hardExit(); return; }
+    function launchPlain() { try { window.tizen.application.launch(target, hardExit, hardExit); } catch (e) { hardExit(); } }
+    try {
+      var ctl = new window.tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, []);
+      window.tizen.application.launchAppControl(ctl, target, hardExit, launchPlain);
+    } catch (e) { launchPlain(); }
   }
   function keySetup(k) {
     var els = setupNavs(), el = els[setupIdx], id = el && el.getAttribute('data-id');
