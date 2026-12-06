@@ -18,7 +18,7 @@ var lastTick = Date.now();
 var lastLaunch = 0;
 var apiUp = null;
 var lastPs;
-var BOOT_JANELA_S = 240;
+var BOOT_JANELA_S = 90;
 
 // Apps que, ao fechar, devem voltar para o Free My TV (id do Smart Hub).
 var VOLTA_PARA_FMTV = {
@@ -72,7 +72,7 @@ function diag(ev, d) {
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,
-      path: '/diag?v=as5&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
+      path: '/diag?v=as6&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     req.on('error', function () {});
     req.setTimeout(3000, function () { req.abort(); });
@@ -145,7 +145,7 @@ exports.onStart = function () {
   try { up = Math.round(os.uptime()); } catch (e) { up = -1; }
   diag('inicio', 'servico iniciado, TV ligada ha ' + up + ' s');
   // Esta TV faz boot completo ao ligar: na largada real o servico sobe com a TV ligada ha pouco tempo.
-  // Se ela ja esta ligada ha mais de 4 min, a TV so reiniciou o servico (app pesado aberto, instalacao):
+  // Se ela ja esta ligada ha mais de 90 s, a TV so reiniciou o servico (app pesado aberto, instalacao):
   // nao abre o Free My TV por cima do que estiver na tela.
   if (up >= 0 && up > BOOT_JANELA_S) {
     diag('reinicio', 'servico reiniciado com a TV ligada ha ' + up + ' s: sem sequencia de abertura');
