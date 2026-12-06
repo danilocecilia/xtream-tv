@@ -10,6 +10,7 @@
  * Manda telemetria (sem dados pessoais) ao computador configurado em DIAG, para ajuste.
  */
 var http = require('http');
+var os = require('os');
 
 var APP = 'FreeMyTVio.FreeMyTV';
 var DIAG = { host: '192.168.86.47', port: 8080 };
@@ -17,9 +18,14 @@ var lastTick = Date.now();
 var lastLaunch = 0;
 var apiUp = null;
 var lastPs;
+var BOOT_JANELA_S = 240;
 
 // Apps que, ao fechar, devem voltar para o Free My TV (id do Smart Hub).
-var VOLTA_PARA_FMTV = { '11101200001': 'Netflix' };
+var VOLTA_PARA_FMTV = {
+  '11101200001': 'Netflix', '3201512006785': 'PrimeVideo', '111299001912': 'YouTube',
+  '3201901017640': 'Disney', '3201807016597': 'AppleTV', '3201606009684': 'Spotify',
+  '3201512006963': 'Plex', '3201504001965': 'Tubi', '3202203026841': 'Twitch'
+};
 // Se algum destes estiver visivel quando o app acima fechar, nao abre o Free My TV por cima.
 var OUTROS = ['111299001912', '3201512006785', '3201901017640', '3201807016597', '3201606009684',
   '3201512006963', '3201504001965', '3202203026841', 'XtreamTVap.XtreamTV', 'org.tizen.browser'];
@@ -56,7 +62,7 @@ function vigiarApps() {
             if (outro) diag('fechou.sem-volta', VOLTA_PARA_FMTV[id] + ' fechou, mas ' + outro + ' esta na tela');
             else { diag('fechou', VOLTA_PARA_FMTV[id] + ' fechou'); launch('saiu-' + VOLTA_PARA_FMTV[id], true); }
           });
-        }, 1200);
+        }, 2000);
       }
     });
   });
@@ -66,7 +72,7 @@ function diag(ev, d) {
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,
-      path: '/diag?v=as2&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
+      path: '/diag?v=as5&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     req.on('error', function () {});
     req.setTimeout(3000, function () { req.abort(); });
@@ -87,15 +93,24 @@ function launch(why, force) {
   }
 }
 
+// Abre o Free My TV so se nenhum app comum estiver na tela. A TV encerra e reinicia este servico
+// quando um app pesado (YouTube) abre; sem esta checagem a sequencia de inicio abria o Free My TV por cima.
+function safeLaunch(why) {
+  outroVisivel(0, function (outro) {
+    if (outro) diag('launch.pulado', why + ': ' + outro + ' esta na tela');
+    else launch(why, true);
+  });
+}
+
 function setApi(up, ps) {
   if (apiUp !== null && up !== apiUp) {
     diag('api', up ? 'voltou' : 'caiu');
-    if (up) launch('api-voltou');
+    if (up) safeLaunch('api-voltou');
   }
   apiUp = up;
   if (up && ps !== lastPs) {
     diag('powerstate', String(ps));
-    if (String(ps).toLowerCase() === 'on' && String(lastPs).toLowerCase() === 'standby') launch('powerstate');
+    if (String(ps).toLowerCase() === 'on' && String(lastPs).toLowerCase() === 'standby') safeLaunch('powerstate');
     lastPs = ps;
   }
 }
@@ -121,15 +136,24 @@ function tick() {
   lastTick = now;
   if (gap > 15000) {
     diag('acordou', 'intervalo de ' + Math.round(gap / 1000) + ' s');
-    launch('intervalo', true);
+    safeLaunch('intervalo');
   }
 }
 
 exports.onStart = function () {
-  diag('inicio', 'servico iniciado');
-  launch('boot', true);
-  setTimeout(function () { launch('boot+10s', true); }, 10000);
-  setTimeout(function () { launch('boot+25s', true); }, 25000);
+  var up = 0;
+  try { up = Math.round(os.uptime()); } catch (e) { up = -1; }
+  diag('inicio', 'servico iniciado, TV ligada ha ' + up + ' s');
+  // Esta TV faz boot completo ao ligar: na largada real o servico sobe com a TV ligada ha pouco tempo.
+  // Se ela ja esta ligada ha mais de 4 min, a TV so reiniciou o servico (app pesado aberto, instalacao):
+  // nao abre o Free My TV por cima do que estiver na tela.
+  if (up >= 0 && up > BOOT_JANELA_S) {
+    diag('reinicio', 'servico reiniciado com a TV ligada ha ' + up + ' s: sem sequencia de abertura');
+  } else {
+    setTimeout(function () { safeLaunch('boot'); }, 2000);
+    setTimeout(function () { safeLaunch('boot+10s'); }, 10000);
+    setTimeout(function () { safeLaunch('boot+25s'); }, 25000);
+  }
   setInterval(tick, 1000);
   setInterval(pollApi, 3000);
   setInterval(vigiarApps, 2000);
