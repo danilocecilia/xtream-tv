@@ -97,3 +97,13 @@ body.avplay #video { display: none; }
 #tracks .tr { font-size: 1.35rem; padding: .55rem .9rem; border-radius: .5rem; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #tracks .tr.sel { background: #3d7cff; color: #fff; }
 #tracks .tf { font-size: 1rem; color: #6c7790; margin-top: 1rem; }
+
+/* ---------- continuar assistindo ---------- */
+.gcard .pb { position: absolute; left: .5rem; right: .5rem; bottom: .5rem; height: .35rem; background: rgba(255, 255, 255, .25); border-radius: .2rem; }
+.gcard .pf { height: 100%; width: 0; background: #e50914; border-radius: .2rem; }
+#resume { position: absolute; top: 50%; left: 50%; width: 44rem; margin: -9rem 0 0 -22rem; background: rgba(14, 19, 29, .96);
+  border-radius: 1rem; padding: 1.6rem 1.8rem; z-index: 6; }
+#resume .tt { font-size: 1.6rem; font-weight: bold; margin-bottom: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#resume .tr { font-size: 1.45rem; padding: .7rem 1rem; border-radius: .5rem; margin-bottom: .3rem; }
+#resume .tr.sel { background: #3d7cff; color: #fff; }
+#resume .tf { font-size: 1rem; color: #6c7790; margin-top: .8rem; }
