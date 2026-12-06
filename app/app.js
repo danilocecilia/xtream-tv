@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.1';
+  var VERSION = '1.2.2';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -25,7 +25,7 @@
     stack: null, epMap: null, index: {}, query: {}, results: {}, searchTok: 0
   };
   var catsL, itemsL, itemsG, gridMode = false;
-  var COLS = 6, GROWS = 3;
+  var COLS = 5, GROWS = 3;
 
   /* ---------------- utilidades ---------------- */
   function $(id) { return document.getElementById(id); }
