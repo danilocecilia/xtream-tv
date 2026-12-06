@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.1';
+  var VERSION = '1.1.0';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
   var K = {
