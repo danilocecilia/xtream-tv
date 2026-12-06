@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.1';
+  var VERSION = '1.1.2';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -561,6 +561,13 @@
   function hardExit() {
     try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { /* fora da TV */ }
   }
+  // So encerra depois que o outro app ja esta na frente; encerrar antes faz a TV mostrar a fonte padrao por 1 s.
+  function exitWhenHidden() {
+    var done = false;
+    function go() { if (done) return; done = true; hardExit(); }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) setTimeout(go, 300); });
+    setTimeout(go, 3000);
+  }
   // Ao sair, volta para quem abriu o app (o Free My TV), e nao para a TV ao vivo da Samsung.
   function exitApp() {
     if (location.protocol !== 'file:') {            // modulo do TizenBrew: volta para a tela do TizenBrew
@@ -579,10 +586,10 @@
     if (!target) { try { if (window.tizen.application.getAppInfo(HOME_APP)) target = HOME_APP; } catch (e) { /* nao instalado */ } }
     diag('sair', { volta: target || '(sistema)' });
     if (!target) { hardExit(); return; }
-    function launchPlain() { try { window.tizen.application.launch(target, hardExit, hardExit); } catch (e) { hardExit(); } }
+    function launchPlain() { try { window.tizen.application.launch(target, exitWhenHidden, hardExit); } catch (e) { hardExit(); } }
     try {
       var ctl = new window.tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, []);
-      window.tizen.application.launchAppControl(ctl, target, hardExit, launchPlain);
+      window.tizen.application.launchAppControl(ctl, target, exitWhenHidden, launchPlain);
     } catch (e) { launchPlain(); }
   }
   function keySetup(k) {
