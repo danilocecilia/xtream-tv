@@ -82,3 +82,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f17; col
 .gcard.sel.act { -webkit-transform: scale(1.07); transform: scale(1.07); z-index: 2; }
 .gcard.sel.act .pw { border-color: #3d7cff; }
 .gcard.sel.act .ct { color: #fff; }
+
+/* ---------- AVPlay: o video fica num plano atras da pagina, que precisa ficar transparente ---------- */
+#av { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+body.avplay, body.avplay #player { background: transparent !important; }
+html.avplay-root { background: transparent; }
+body.avplay #video { display: none; }
+#subs { position: absolute; left: 10%; right: 10%; bottom: 8%; text-align: center; font-size: 2.3rem; line-height: 1.25;
+  color: #fff; white-space: pre-line; text-shadow: 0 0 .3rem #000, 0 0 .3rem #000, .15rem .15rem .2rem #000; z-index: 3; }
+#tracks { position: absolute; top: 12%; right: 3rem; width: 40rem; max-height: 76%; overflow: hidden; background: rgba(14, 19, 29, .95);
+  border-radius: 1rem; padding: 1.4rem 1.6rem; z-index: 5; }
+#tracks .tt { font-size: 1.7rem; font-weight: bold; margin-bottom: .8rem; }
+#tracks .th { font-size: 1.05rem; color: #8b95a8; margin: .9rem 0 .3rem; text-transform: uppercase; letter-spacing: .1rem; }
+#tracks .tr { font-size: 1.35rem; padding: .55rem .9rem; border-radius: .5rem; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#tracks .tr.sel { background: #3d7cff; color: #fff; }
+#tracks .tf { font-size: 1rem; color: #6c7790; margin-top: 1rem; }

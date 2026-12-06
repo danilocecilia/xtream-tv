@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.2.2';
+  var VERSION = '1.3.0';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -606,18 +606,172 @@
   function stopVideo() {
     clearTimeout(watchT);
     P.tok++;
+    if (P.av) {
+      try { AV().stop(); } catch (e) { /* ignora */ }
+      try { AV().close(); } catch (e) { /* ignora */ }
+      P.av = false;
+    }
+    document.body.classList.remove('avplay'); document.documentElement.classList.remove('avplay-root');
+    clearTimeout(subT); show($('subs'), false); show($('tracks'), false);
     if (hls) { try { hls.destroy(); } catch (e) { /* ignora */ } hls = null; }
     var v = $('video');
     try { v.pause(); } catch (e) { /* ignora */ }
     if (v.getAttribute('src')) { v.removeAttribute('src'); try { v.load(); } catch (e) { /* ignora */ } }
   }
   function play(it, list, idx) {
-    P.list = list; P.idx = idx; P.it = it;
+    P.list = list; P.idx = idx; P.it = it; P.avFailed = false;
     showView('player');
     startStream(it, false);
   }
+  /* ---------- AVPlay (player da Samsung): faixas de audio e legendas ---------- */
+  // O <video> do Chromium 56 nao expoe as faixas embutidas nos MKV. O AVPlay sim. So existe no app
+  // standalone (permissao avplay); no modulo do TizenBrew fica o <video>.
+  var subT = null, avT = 0;
+  var LANG = { por: 'Português', pt: 'Português', pob: 'Português (BR)', ptb: 'Português (BR)', eng: 'Inglês', en: 'Inglês',
+    spa: 'Espanhol', es: 'Espanhol', fre: 'Francês', fra: 'Francês', fr: 'Francês', ger: 'Alemão', deu: 'Alemão', de: 'Alemão',
+    ita: 'Italiano', it: 'Italiano', jpn: 'Japonês', ja: 'Japonês', kor: 'Coreano', ko: 'Coreano', ara: 'Árabe', ar: 'Árabe',
+    rus: 'Russo', ru: 'Russo', chi: 'Chinês', zho: 'Chinês', zh: 'Chinês', hin: 'Hindi', tur: 'Turco', dut: 'Holandês',
+    nld: 'Holandês', pol: 'Polonês', swe: 'Sueco', dan: 'Dinamarquês', nor: 'Norueguês', fin: 'Finlandês', gre: 'Grego',
+    heb: 'Hebraico', tha: 'Tailandês', vie: 'Vietnamita', ind: 'Indonésio', may: 'Malaio', ukr: 'Ucraniano', rum: 'Romeno',
+    hun: 'Húngaro', cze: 'Tcheco', und: 'Sem idioma' };
+  function AV() { return window.webapis && window.webapis.avplay; }
+  function canAV(it) { return it.type !== 'live' && !!AV() && !P.avFailed; }
+  function trackLang(t) {
+    var x = {};
+    try { x = JSON.parse(t.extra_info || '{}'); } catch (e) { x = {}; }
+    var code = String(x.language || x.track_lang || x.lang || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 3);
+    return { code: code || 'und', name: LANG[code] || (code ? code.toUpperCase() : 'Faixa ' + (t.index + 1)),
+      info: [x.fourCC, x.channels ? x.channels + ' canais' : ''].filter(function (v) { return !!v; }).join(' · ') };
+  }
+  function readTracks() {
+    var list = [];
+    try { list = AV().getTotalTrackInfo() || []; } catch (e) { list = []; }
+    var out = { audio: [], text: [] };
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i], l = trackLang(t);
+      if (t.type === 'AUDIO') out.audio.push({ index: t.index, code: l.code, name: l.name, info: l.info });
+      if (t.type === 'TEXT') out.text.push({ index: t.index, code: l.code, name: l.name, info: '' });
+    }
+    return out;
+  }
+  function selectAudio(tr) {
+    try { AV().setSelectTrack('AUDIO', tr.index); P.audio = tr.index; } catch (e) { diag('av.audio.erro', e.message); }
+  }
+  function selectSub(tr) {
+    try {
+      if (!tr) { AV().setSilentSubtitle(true); P.sub = -1; clearTimeout(subT); show($('subs'), false); return; }
+      AV().setSelectTrack('TEXT', tr.index); AV().setSilentSubtitle(false); P.sub = tr.index;
+    } catch (e) { diag('av.legenda.erro', e.message); }
+  }
+  // Preferencias lembradas: idioma do audio e da legenda (ou legenda desligada).
+  function applyPrefs() {
+    var T = P.tracks, pa = lsGet('xtv_aud', ''), ps = lsGet('xtv_sub', 'off'), i;
+    P.audio = T.audio.length ? T.audio[0].index : -1; P.sub = -1;
+    if (pa) for (i = 0; i < T.audio.length; i++) if (T.audio[i].code === pa) { selectAudio(T.audio[i]); break; }
+    var subOn = null;
+    if (ps && ps !== 'off') for (i = 0; i < T.text.length; i++) if (T.text[i].code === ps) { subOn = T.text[i]; break; }
+    selectSub(subOn);
+  }
+  function startAV(it) {
+    var url = streamUrl(it), tok = P.tok, av = AV();
+    document.body.classList.add('avplay'); document.documentElement.classList.add('avplay-root');
+    P.mode = 'avplay'; P.av = true; P.tracks = { audio: [], text: [] };
+    try {
+      av.open(url);
+      av.setDisplayRect(0, 0, 1920, 1080);
+      av.setListener({
+        onbufferingstart: function () { if (tok === P.tok) show($('spin'), true); },
+        onbufferingcomplete: function () { if (tok === P.tok) show($('spin'), false); },
+        oncurrentplaytime: function () { if (tok === P.tok && Date.now() - avT > 900) { avT = Date.now(); updateOsdTime(); } },
+        onstreamcompleted: function () { if (tok === P.tok) closePlayer(); },
+        onerror: function (err) { if (tok === P.tok) avFallback('erro ' + err); },
+        onsubtitlechange: function (duration, text) {
+          if (tok !== P.tok) return;
+          var t = String(text || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '');
+          var el = $('subs'); el.textContent = t; show(el, !!t);
+          clearTimeout(subT); subT = setTimeout(function () { show(el, false); }, Math.max(800, Number(duration) || 3000));
+        }
+      });
+      av.prepareAsync(function () {
+        if (tok !== P.tok) return;
+        P.tracks = readTracks();
+        diag('av.faixas', { audio: P.tracks.audio.map(function (t) { return t.code; }).join(','),
+          legendas: P.tracks.text.map(function (t) { return t.code; }).join(',') });
+        applyPrefs();
+        try { av.play(); } catch (e) { avFallback('play ' + e.message); return; }
+        clearTimeout(watchT); show($('spin'), false); updateOsdTime(); osdShow();
+        diag('tocando', { modo: 'avplay', tipo: it.type });
+      }, function (e) { if (tok === P.tok) avFallback('prepare ' + (e && (e.name || e.message))); });
+    } catch (e) { avFallback('open ' + e.message); return; }
+    diag('play', { tipo: it.type, modo: 'avplay', url: url });
+    watchT = setTimeout(function () { if (tok === P.tok && P.av) avFallback('nao comecou em 25 s'); }, 25000);
+  }
+  // Qualquer falha do AVPlay: volta para o <video> neste item.
+  function avFallback(why) {
+    diag('av.reserva', why);
+    P.avFailed = true;
+    startStream(P.it, false);
+  }
+
+  /* ---------- menu de audio e legendas ---------- */
+  var TM = { rows: [], sel: 0 };
+  function trackMenuOpen() { return !$('tracks').classList.contains('hidden'); }
+  function buildTrackMenu() {
+    var T = P.tracks, rows = [], i;
+    rows.push({ head: 'Áudio' });
+    if (!T.audio.length) rows.push({ head: '   (sem faixas de áudio informadas)' });
+    for (i = 0; i < T.audio.length; i++) rows.push({ kind: 'a', tr: T.audio[i], on: T.audio[i].index === P.audio });
+    rows.push({ head: 'Legendas' });
+    rows.push({ kind: 's', tr: null, on: P.sub === -1 });
+    for (i = 0; i < T.text.length; i++) rows.push({ kind: 's', tr: T.text[i], on: T.text[i].index === P.sub });
+    TM.rows = rows;
+  }
+  function drawTrackMenu() {
+    var box = $('tracksList'); box.innerHTML = '';
+    for (var i = 0; i < TM.rows.length; i++) {
+      var r = TM.rows[i], d = document.createElement('div');
+      if (r.head) { d.className = 'th'; d.textContent = r.head; }
+      else {
+        d.className = 'tr' + (i === TM.sel ? ' sel' : '');
+        d.textContent = (r.on ? '✓  ' : '     ') + (r.tr ? r.tr.name + (r.tr.info ? '   ' + r.tr.info : '') : 'Desligadas');
+      }
+      box.appendChild(d);
+    }
+  }
+  function openTrackMenu() {
+    if (!P.av) { toast('Faixas de áudio e legenda só no app instalado na TV (player Samsung).'); osdShow(); return; }
+    buildTrackMenu();
+    TM.sel = 0; trackMove(1);
+    show($('tracks'), true); drawTrackMenu();
+  }
+  function trackMove(d) {
+    var n = TM.sel;
+    do { n += d; } while (n >= 0 && n < TM.rows.length && TM.rows[n].head);
+    if (n >= 0 && n < TM.rows.length) TM.sel = n;
+  }
+  function keyTracks(k) {
+    switch (k) {
+      case K.UP: trackMove(-1); drawTrackMenu(); return true;
+      case K.DOWN: trackMove(1); drawTrackMenu(); return true;
+      case K.ENTER:
+        var r = TM.rows[TM.sel];
+        if (r && r.kind === 'a') { selectAudio(r.tr); lsSet('xtv_aud', r.tr.code); toast('Áudio: ' + r.tr.name); }
+        if (r && r.kind === 's') { selectSub(r.tr); lsSet('xtv_sub', r.tr ? r.tr.code : 'off'); toast('Legendas: ' + (r.tr ? r.tr.name : 'desligadas')); }
+        buildTrackMenu(); drawTrackMenu();
+        return true;
+      case K.BACK: case K.ESC: case K.BACKSPACE: show($('tracks'), false); return true;
+    }
+    return true;
+  }
+
   function startStream(it, useHlsJs) {
     stopVideo();
+    if (canAV(it)) {
+      show($('spin'), true); show($('perr'), false);
+      $('osdTitle').textContent = it.label || it.name; $('osdSub').textContent = 'OK: áudio e legendas';
+      startAV(it);
+      return;
+    }
     var v = $('video'), url = streamUrl(it), isHls = /\.m3u8$/.test(url), tok = P.tok;
     show($('spin'), true); show($('perr'), false);
     $('osdTitle').textContent = it.label || it.name; $('osdSub').textContent = '';
@@ -669,6 +823,15 @@
   }
   function updateOsdTime() {
     var v = $('video'), live = !P.it || P.it.type === 'live';
+    if (P.av && !live) {
+      var cur = 0, dur = 0;
+      try { cur = AV().getCurrentTime() / 1000; dur = AV().getDuration() / 1000; } catch (e) { /* ainda preparando */ }
+      var okAv = dur > 0;
+      $('osdBar').style.display = okAv ? '' : 'none';
+      $('osdTime').textContent = okAv ? fmtTime(cur) + ' / ' + fmtTime(dur) : '';
+      if (okAv) $('osdFill').style.width = (100 * cur / dur) + '%';
+      return;
+    }
     var ok = !live && isFinite(v.duration) && v.duration > 0;
     $('osdBar').style.display = ok ? '' : 'none';
     $('osdTime').textContent = ok ? fmtTime(v.currentTime) + ' / ' + fmtTime(v.duration) : '';
@@ -692,6 +855,13 @@
     startStream(P.it, false);
   }
   function seek(s) {
+    if (P.av) {
+      try {
+        var cur = AV().getCurrentTime(), dur = AV().getDuration();
+        AV().seekTo(Math.max(0, Math.min(dur - 2000, cur + s * 1000)), function () { updateOsdTime(); }, function () {});
+      } catch (e) { /* ignora */ }
+      osdShow(); return;
+    }
     var v = $('video');
     if (!isFinite(v.duration)) return;
     v.currentTime = Math.max(0, Math.min(v.duration - 1, v.currentTime + s));
@@ -892,20 +1062,32 @@
     if (it.type === 'series') { openSeries(it); return; }
     if (it.type === 'live' || it.type === 'movie' || it.type === 'episode') play(it, IV().data, IV().sel);
   }
+  function togglePause() {
+    var v = $('video');
+    if (P.av) {
+      try { if (AV().getState() === 'PLAYING') AV().pause(); else AV().play(); } catch (e) { /* ignora */ }
+    } else if (v.paused) safePlay(v); else v.pause();
+    osdShow();
+  }
   function keyPlayer(k) {
     var v = $('video'), it = P.it, live = !!it && it.type === 'live';
+    if (trackMenuOpen()) return keyTracks(k);
     switch (k) {
       case K.BACK: case K.ESC: case K.BACKSPACE: case K.STOP: closePlayer(); return true;
-      case K.ENTER: if (!$('perr').classList.contains('hidden')) { P.hlsTried = false; startStream(P.it, false); } else osdShow(); return true;
+      case K.ENTER:
+        if (!$('perr').classList.contains('hidden')) { P.hlsTried = false; P.avFailed = false; startStream(P.it, false); }
+        else if (!live) openTrackMenu();
+        else osdShow();
+        return true;
       case K.UP: if (live) zap(-1); else osdShow(); return true;
       case K.DOWN: if (live) zap(1); else osdShow(); return true;
       case K.CHUP: if (live) zap(1); return true;
       case K.CHDOWN: if (live) zap(-1); return true;
       case K.LEFT: case K.RW: if (!live) seek(-10); return true;
       case K.RIGHT: case K.FF: if (!live) seek(30); return true;
-      case K.PLAYPAUSE: if (v.paused) safePlay(v); else v.pause(); osdShow(); return true;
-      case K.PLAY: safePlay(v); return true;
-      case K.PAUSE: v.pause(); osdShow(); return true;
+      case K.PLAYPAUSE: togglePause(); return true;
+      case K.PLAY: if (P.av) { try { AV().play(); } catch (e) { /* ignora */ } } else safePlay(v); return true;
+      case K.PAUSE: if (P.av) { try { AV().pause(); } catch (e) { /* ignora */ } } else v.pause(); osdShow(); return true;
       case K.YELLOW: if (live) toggleFav(it); return true;
     }
     return false;

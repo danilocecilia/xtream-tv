@@ -49,7 +49,10 @@
 </div>
 
 <div id="player" class="view hidden">
+  <object id="av" type="application/avplayer"></object>
   <video id="video" preload="auto"></video>
+  <div id="subs" class="hidden"></div>
+  <div id="tracks" class="hidden"><div class="tt">Áudio e legendas</div><div id="tracksList"></div><div class="tf">▲ ▼ escolhe · OK aplica · Voltar fecha</div></div>
   <div id="spin" class="hidden"><div class="spinner"></div></div>
   <div id="osd">
     <div id="osdTitle"></div>
@@ -62,6 +65,7 @@
 
 <div id="toast" class="hidden"></div>
 
+<script src="$WEBAPIS/webapis/webapis.js"></script>
 <script src="vendor/hls.min.js"></script>
 <script src="app.js"></script>
 </body>
