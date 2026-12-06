@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.1.2';
+  var VERSION = '1.2.0';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -22,9 +22,10 @@
     cfg: null, account: null, pair: DEFAULT_PAIR, view: 'setup',
     section: 'live', focus: 'cats', cache: {}, favs: [],
     catTok: 0, itemTok: 0, catTimer: null, itemsKey: null,
-    stack: null, epMap: null
+    stack: null, epMap: null, index: {}, query: {}, results: {}, searchTok: 0
   };
-  var catsL, itemsL;
+  var catsL, itemsL, itemsG, gridMode = false;
+  var COLS = 6, GROWS = 3;
 
   /* ---------------- utilidades ---------------- */
   function $(id) { return document.getElementById(id); }
@@ -191,6 +192,194 @@
     if (this.kind === 'items') $('itemsCount').textContent = this.data.length ? (this.sel + 1) + ' / ' + this.data.length : '';
   };
 
+  /* ---------------- grade de cards (filmes e series) ---------------- */
+  function VGrid(el) {
+    this.el = el; this.kind = 'items'; this.data = []; this.sel = 0; this.top = 0; this.cards = []; this.cw = 0;
+    for (var i = 0; i < COLS * GROWS; i++) {
+      var c = document.createElement('div'); c.className = 'gcard';
+      var pw = document.createElement('div'); pw.className = 'pw';
+      var ph = document.createElement('div'); ph.className = 'ph';
+      var img = document.createElement('img'); img.className = 'po';
+      img.onerror = function () { this.style.visibility = 'hidden'; };
+      img.onload = function () { this.style.visibility = 'visible'; };
+      var rt = document.createElement('span'); rt.className = 'rt';
+      var ct = document.createElement('div'); ct.className = 'ct';
+      pw.appendChild(ph); pw.appendChild(img); pw.appendChild(rt); c.appendChild(pw); c.appendChild(ct); el.appendChild(c);
+      this.cards.push({ c: c, pw: pw, ph: ph, img: img, rt: rt, ct: ct, src: '' });
+    }
+  }
+  VGrid.prototype.layout = function () {
+    var W = this.el.clientWidth;
+    if (!W || W === this.lw) return;
+    this.lw = W;
+    this.gap = Math.round(W * 0.018);
+    this.pad = Math.round(W * 0.012);          // folga para o card focado crescer sem cortar na borda
+    this.cw = Math.floor((W - 2 * this.pad - this.gap * (COLS - 1)) / COLS);
+    this.ph = Math.round(this.cw * 1.5);
+    this.ch = this.ph + Math.round(this.cw * 0.2);
+    for (var i = 0; i < this.cards.length; i++) {
+      this.cards[i].c.style.width = this.cw + 'px';
+      this.cards[i].pw.style.height = this.ph + 'px';
+    }
+  };
+  VGrid.prototype.set = VList.prototype.set;
+  VGrid.prototype.move = VList.prototype.move;
+  VGrid.prototype.cur = VList.prototype.cur;
+  VGrid.prototype.draw = function () {
+    this.layout();
+    var row = Math.floor(this.sel / COLS);
+    if (row < this.top) this.top = row;
+    if (row > this.top + 1) this.top = row - 1;
+    var active = S.view === 'home' && S.focus === 'items';
+    for (var r = 0; r < GROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var idx = (this.top + r) * COLS + c, card = this.cards[r * COLS + c], it = this.data[idx];
+        if (!it) { card.c.style.display = 'none'; continue; }
+        card.c.style.display = '';
+        card.c.style.left = (this.pad + c * (this.cw + this.gap)) + 'px';
+        card.c.style.top = (this.pad + r * (this.ch + this.gap)) + 'px';
+        card.c.className = 'gcard' + (idx === this.sel ? (active ? ' sel act' : ' sel') : '');
+        card.ct.textContent = it.name || it.label;
+        card.ph.textContent = it.name || it.label;
+        card.rt.textContent = it.sub || '';
+        card.rt.style.display = it.sub ? '' : 'none';
+        var src = it.icon || '';
+        if (src !== card.src) {
+          card.src = src;
+          card.img.style.visibility = 'hidden';
+          if (src) card.img.src = src; else card.img.removeAttribute('src');
+        }
+      }
+    }
+    $('itemsCount').textContent = this.data.length ? (this.sel + 1) + ' / ' + this.data.length : '';
+  };
+  function IV() { return gridMode ? itemsG : itemsL; }
+  function setMode(grid) {
+    gridMode = !!grid;
+    show($('grid'), gridMode);
+    show($('items'), !gridMode);
+  }
+
+  /* ---------------- busca por nome ---------------- */
+  // A API Xtream nao tem busca: o catalogo da secao e baixado uma vez, reduzido ao essencial
+  // (id, nome, imagem) e guardado no IndexedDB por 12 h. A busca roda localmente.
+  var IDX_TTL = 12 * 3600 * 1000;
+  var SEC_NAME = { live: 'canais', vod: 'filmes', series: 'séries' };
+  function norm(t) {
+    t = String(t || '').toLowerCase();
+    try { t = t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { /* sem normalize */ }
+    return t.replace(/[^a-z0-9]+/g, ' ');
+  }
+  function compact(sec, x) {
+    if (sec === 'live') return [x.stream_id, x.name || '', x.stream_icon || '', x.num || '', x.epg_channel_id || ''];
+    if (sec === 'vod') return [x.stream_id, x.name || '', x.stream_icon || '', x.container_extension || '', x.rating || ''];
+    return [x.series_id, x.name || '', x.cover || '', x.rating || ''];
+  }
+  function expand(sec, r) {
+    if (sec === 'live') return mkLive({ stream_id: r[0], name: r[1], stream_icon: r[2], num: r[3], epg_channel_id: r[4] });
+    if (sec === 'vod') return mkVod({ stream_id: r[0], name: r[1], stream_icon: r[2], container_extension: r[3], rating: r[4] });
+    return mkSeries({ series_id: r[0], name: r[1], cover: r[2], rating: r[3] });
+  }
+  function idxKey(sec) { return sec + '|' + S.cfg.host + '|' + S.cfg.user; }
+  function idb(cb) {
+    try {
+      var rq = indexedDB.open('xtv', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('idx', { keyPath: 'k' }); };
+      rq.onsuccess = function () { cb(rq.result); };
+      rq.onerror = function () { cb(null); };
+    } catch (e) { cb(null); }
+  }
+  function idbGet(k, cb) {
+    idb(function (db) {
+      if (!db) return cb(null);
+      try {
+        var g = db.transaction('idx', 'readonly').objectStore('idx').get(k);
+        g.onsuccess = function () { cb(g.result || null); };
+        g.onerror = function () { cb(null); };
+      } catch (e) { cb(null); }
+    });
+  }
+  function idbPut(v) {
+    idb(function (db) {
+      if (!db) return;
+      try { db.transaction('idx', 'readwrite').objectStore('idx').put(v); } catch (e) { /* sem espaco */ }
+    });
+  }
+  function useIndex(sec, rows) {
+    var names = new Array(rows.length);
+    for (var i = 0; i < rows.length; i++) names[i] = ' ' + norm(rows[i][1]);
+    S.index[sec] = { rows: rows, names: names };
+    return S.index[sec];
+  }
+  function ensureIndex(sec, cb) {
+    if (S.index[sec]) return cb(S.index[sec]);
+    var key = idxKey(sec);
+    idbGet(key, function (v) {
+      if (v && v.rows && Date.now() - v.t < IDX_TTL) { diag('busca.cache', { sec: sec, itens: v.rows.length }); return cb(useIndex(sec, v.rows)); }
+      setItemsMsg('Baixando a lista de ' + SEC_NAME[sec] + ' para a busca (só na primeira vez, leva alguns segundos)…');
+      var t0 = Date.now();
+      getJSON(apiUrl(S.cfg, SEC[sec].list), 120000).then(function (arr) {
+        var rows = [];
+        for (var i = 0; arr && i < arr.length; i++) rows.push(compact(sec, arr[i]));
+        arr = null;
+        diag('busca.indice', { sec: sec, itens: rows.length, ms: Date.now() - t0 });
+        idbPut({ k: key, t: Date.now(), rows: rows });
+        cb(useIndex(sec, rows));
+      }, function (e) { fail('Não consegui baixar a lista para a busca', e); cb(null); });
+    });
+  }
+  function searchCat() { var c = catsL.cur(); return !!(c && c.id === '__search'); }
+  function showSearch() {
+    var sec = S.section;
+    setMode(sec === 'vod' || sec === 'series');
+    $('itemsHead').textContent = 'Buscar ' + SEC_NAME[sec];
+    $('q').value = S.query[sec] || '';
+    var res = S.results[sec] || [];
+    IV().set(res);
+    S.itemsKey = sec + ':__search';
+    setItemsMsg(res.length ? '' : 'Aperte OK para digitar o nome.');
+    redraw();
+  }
+  function openSearchInput() {
+    S.focus = 'search';
+    $('searchBar').classList.add('foc');
+    redraw();
+    var q = $('q');
+    q.value = S.query[S.section] || '';
+    q.focus();
+  }
+  function runSearch() {
+    var sec = S.section, text = $('q').value;
+    S.query[sec] = text;
+    var words = norm(text).split(' ').filter(function (w) { return w.length > 0; });
+    if (!words.length || norm(text).replace(/ /g, '').length < 2) {
+      S.results[sec] = []; if (searchCat()) { IV().set([]); setItemsMsg('Digite pelo menos 2 letras.'); }
+      return;
+    }
+    var tok = ++S.searchTok;
+    ensureIndex(sec, function (ix) {
+      if (!ix || tok !== S.searchTok || sec !== S.section || !searchCat()) return;
+      var first = [], rest = [], lead = ' ' + words[0];
+      for (var i = 0; i < ix.names.length && first.length + rest.length < 400; i++) {
+        var n = ix.names[i], ok = true;
+        for (var j = 0; j < words.length; j++) { if (n.indexOf(words[j]) < 0) { ok = false; break; } }
+        if (ok) (n.indexOf(lead) === 0 ? first : rest).push(i);
+      }
+      var res = first.concat(rest).map(function (i) { return expand(sec, ix.rows[i]); });
+      S.results[sec] = res;
+      IV().set(res);
+      setItemsMsg(res.length ? '' : 'Nada encontrado para "' + text + '".');
+      $('itemsHead').textContent = 'Buscar ' + SEC_NAME[sec] + (res.length ? ': ' + res.length + (res.length >= 400 ? '+' : '') + ' resultados' : '');
+    });
+  }
+  function closeSearchInput() {
+    $('searchBar').classList.remove('foc');
+    runSearch();
+    S.focus = 'cats';
+    setTimeout(function () { if (S.focus === 'cats' && searchCat() && IV().data.length) S.focus = 'items'; redraw(); }, 50);
+    redraw();
+  }
+
   /* ---------------- favoritos ---------------- */
   function favIndex(id) {
     for (var i = 0; i < S.favs.length; i++) { if (String(S.favs[i].stream_id) === String(id)) return i; }
@@ -206,7 +395,7 @@
     }
     lsSet('xtv_favs', S.favs);
     var cat = catsL.cur();
-    if (S.view === 'home' && cat && cat.id === '__fav') loadItems(true); else itemsL.draw();
+    if (S.view === 'home' && cat && cat.id === '__fav') loadItems(true); else IV().draw();
   }
 
   /* ---------------- itens por secao ---------------- */
@@ -244,7 +433,7 @@
   }
   function redraw() {
     $('tabs').classList.toggle('foc', S.focus === 'tabs');
-    catsL.draw(); itemsL.draw();
+    catsL.draw(); IV().draw();
   }
 
   function setSection(sec) {
@@ -252,8 +441,11 @@
     var tabs = document.querySelectorAll('.tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-s') === sec);
     $('crumb').textContent = '';
-    itemsL.set([]); setItemsMsg(''); $('itemsHead').textContent = '';
+    show($('searchBar'), false); $('itemsPane').classList.remove('searching');
+    setMode(sec === 'vod' || sec === 'series');
+    IV().set([]); itemsG.set([]); setItemsMsg(''); $('itemsHead').textContent = '';
     if (sec === 'acct') {
+      setMode(false);
       $('catsHead').textContent = 'Conta';
       catsL.set([{ label: 'Minha conta', id: 'acct' }]);
       showAcct(); redraw();
@@ -269,7 +461,8 @@
       if (tok !== S.catTok) return;
       var list = (cats && cats.map ? cats : []).map(function (c) { return { label: c.category_name, id: c.category_id }; });
       if (sec === 'live') list.unshift({ label: '★ Favoritos', id: '__fav' });
-      catsL.set(list, sec === 'live' && !S.favs.length ? 1 : 0);
+      list.unshift({ label: 'Buscar por nome', id: '__search' });
+      catsL.set(list, sec === 'live' ? (S.favs.length ? 1 : 2) : 1);
       redraw();
       loadItems(true);
     }, function (e) {
@@ -285,19 +478,23 @@
       if (!cat || cat.id === undefined || sec === 'acct') return;
       var key = sec + ':' + cat.id;
       $('itemsHead').textContent = cat.label;
+      var searching = cat.id === '__search';
+      show($('searchBar'), searching); $('itemsPane').classList.toggle('searching', searching);
+      if (searching) { showSearch(); return; }
+      setMode(sec === 'vod' || sec === 'series');
       if (cat.id === '__fav') {
-        itemsL.set(S.favs.map(mkLive), S.itemsKey === key ? itemsL.sel : 0);
+        IV().set(S.favs.map(mkLive), S.itemsKey === key ? IV().sel : 0);
         S.itemsKey = key;
         setItemsMsg(S.favs.length ? '' : 'Nenhum favorito ainda. Num canal, aperte o botão amarelo.');
-        if (focusAfter && itemsL.data.length) { S.focus = 'items'; redraw(); }
+        if (focusAfter && IV().data.length) { S.focus = 'items'; redraw(); }
         return;
       }
       var tok = ++S.itemTok;
-      itemsL.set([]); setItemsMsg('Carregando…'); S.itemsKey = null;
+      IV().set([]); setItemsMsg('Carregando…'); S.itemsKey = null;
       api(SEC[sec].list, { category_id: cat.id }).then(function (arr) {
         if (tok !== S.itemTok || sec !== S.section) return;
         var list = (arr && arr.map ? arr : []).map(SEC[sec].mk);
-        itemsL.set(list); S.itemsKey = key;
+        IV().set(list); S.itemsKey = key;
         setItemsMsg(list.length ? '' : 'Categoria vazia.');
         if (focusAfter && list.length) { S.focus = 'items'; redraw(); }
       }, function (e) {
@@ -316,7 +513,7 @@
       var eps = (d && d.episodes) || {};
       var seasons = Object.keys(eps).sort(function (a, b) { return Number(a) - Number(b); });
       if (!seasons.length) { toast('Nenhum episódio disponível'); return; }
-      S.stack = { cats: catsL.data, catSel: catsL.sel, items: itemsL.data, itemSel: itemsL.sel,
+      S.stack = { cats: catsL.data, catSel: catsL.sel, items: IV().data, itemSel: IV().sel,
         head: $('itemsHead').textContent, key: S.itemsKey };
       S.epMap = eps;
       $('crumb').textContent = '›  ' + it.name;
@@ -328,6 +525,7 @@
   }
   function showSeason() {
     var c = catsL.cur(); if (!c || !S.epMap) return;
+    setMode(false); show($('searchBar'), false); $('itemsPane').classList.remove('searching');
     var list = (S.epMap[c.id] || []).map(function (e) {
       var n = e.episode_num ? 'E' + pad2(e.episode_num) : '';
       var title = e.title || '', m = title.match(/S\d+\s*E\d+\s*-\s*(.+)$/i);
@@ -336,18 +534,20 @@
         ext: e.container_extension || 'mp4', sub: (e.info && e.info.duration) || '' };
     });
     $('itemsHead').textContent = c.label;
-    itemsL.set(list); setItemsMsg(list.length ? '' : 'Temporada vazia.');
+    IV().set(list); setItemsMsg(list.length ? '' : 'Temporada vazia.');
   }
   function closeSeries() {
     var st = S.stack; S.stack = null; S.epMap = null;
     $('crumb').textContent = ''; $('catsHead').textContent = 'Categorias';
-    catsL.set(st.cats, st.catSel); itemsL.set(st.items, st.itemSel);
+    catsL.set(st.cats, st.catSel); setMode(true); itemsG.set(st.items, st.itemSel);
+    var sc = searchCat(); show($('searchBar'), sc); $('itemsPane').classList.toggle('searching', sc);
     $('itemsHead').textContent = st.head; S.itemsKey = st.key;
     S.focus = 'items'; redraw();
   }
 
   /* ---------------- conta e diagnostico ---------------- */
   function showAcct() {
+    setMode(false);
     var ui = (S.account && S.account.user_info) || {};
     var list = [
       { label: 'Status: ' + (ui.status || '?') },
@@ -359,11 +559,12 @@
       { label: 'Xtream TV ' + VERSION }
     ];
     $('itemsHead').textContent = 'Minha conta';
-    itemsL.set(list, itemsL.sel); setItemsMsg('');
+    IV().set(list, IV().sel); setItemsMsg('');
   }
   function runDiag() {
+    setMode(false);
     var v = $('video'), lines = [];
-    function add(k, val) { lines.push({ label: k + ': ' + val }); diag('diag.' + k, String(val)); itemsL.set(lines, itemsL.sel); }
+    function add(k, val) { lines.push({ label: k + ': ' + val }); diag('diag.' + k, String(val)); IV().set(lines, IV().sel); }
     $('itemsHead').textContent = 'Diagnóstico';
     add('Versão', VERSION);
     add('Navegador', navigator.userAgent);
@@ -487,7 +688,7 @@
   function zap(d) {
     var n = P.idx + d;
     if (n < 0 || n >= P.list.length) return;
-    P.idx = n; P.it = P.list[n]; itemsL.sel = n;
+    P.idx = n; P.it = P.list[n]; IV().sel = n;
     startStream(P.it, false);
   }
   function seek(s) {
@@ -618,12 +819,34 @@
     if (i < 0 || i >= TABS.length) return;
     setSection(TABS[i]);
   }
+  function keyGrid(k) {
+    var G = itemsG, n = G.data.length, col = G.sel % COLS;
+    switch (k) {
+      case K.LEFT: if (col === 0) { S.focus = 'cats'; redraw(); } else G.move(-1); return true;
+      case K.RIGHT: if (col < COLS - 1 && G.sel + 1 < n) G.move(1); return true;
+      case K.UP:
+        if (G.sel >= COLS) G.move(-COLS);
+        else if (searchCat()) openSearchInput();
+        else { S.focus = 'tabs'; redraw(); }
+        return true;
+      case K.DOWN:
+        if (G.sel + COLS < n) G.move(COLS);
+        else if (Math.floor(G.sel / COLS) < Math.floor((n - 1) / COLS)) G.move(n - 1 - G.sel);
+        return true;
+      case K.CHUP: G.move(-COLS * 2); return true;
+      case K.CHDOWN: G.move(COLS * 2); return true;
+    }
+    return false;
+  }
   function keyHome(k) {
-    var L = S.focus === 'cats' ? catsL : itemsL;
+    if (S.focus === 'items' && gridMode && keyGrid(k)) return true;
+    var L = S.focus === 'cats' ? catsL : IV();
     switch (k) {
       case K.UP:
         if (S.focus === 'tabs') return true;
-        if (L.move(-1)) afterMove(); else { S.focus = 'tabs'; redraw(); }
+        if (L.move(-1)) afterMove();
+        else if (S.focus === 'items' && searchCat()) openSearchInput();
+        else { S.focus = 'tabs'; redraw(); }
         return true;
       case K.DOWN:
         if (S.focus === 'tabs') { S.focus = 'cats'; redraw(); return true; }
@@ -637,21 +860,23 @@
         return true;
       case K.RIGHT:
         if (S.focus === 'tabs') tabStep(1);
-        else if (S.focus === 'cats' && itemsL.data.length) { S.focus = 'items'; redraw(); }
+        else if (S.focus === 'cats' && searchCat()) openSearchInput();
+        else if (S.focus === 'cats' && IV().data.length) { S.focus = 'items'; redraw(); }
         return true;
       case K.ENTER:
         if (S.focus === 'tabs') { S.focus = 'cats'; redraw(); return true; }
         if (S.focus === 'cats') {
+          if (searchCat()) { openSearchInput(); return true; }
           var cat = catsL.cur();
           if (S.section === 'acct' || S.stack || (cat && S.itemsKey === S.section + ':' + cat.id)) {
             if (S.section === 'acct') showAcct();
-            if (itemsL.data.length) { S.focus = 'items'; redraw(); }
+            if (IV().data.length) { S.focus = 'items'; redraw(); }
           } else loadItems(true, true);
           return true;
         }
-        activate(itemsL.cur());
+        activate(IV().cur());
         return true;
-      case K.YELLOW: if (S.focus === 'items') toggleFav(itemsL.cur()); return true;
+      case K.YELLOW: if (S.focus === 'items') toggleFav(IV().cur()); return true;
       case K.BACK: case K.ESC: case K.BACKSPACE:
         if (S.focus === 'items') { S.focus = 'cats'; redraw(); }
         else if (S.stack) closeSeries();
@@ -665,7 +890,7 @@
     if (!it) return;
     if (S.section === 'acct') { acctAction(it); return; }
     if (it.type === 'series') { openSeries(it); return; }
-    if (it.type === 'live' || it.type === 'movie' || it.type === 'episode') play(it, itemsL.data, itemsL.sel);
+    if (it.type === 'live' || it.type === 'movie' || it.type === 'episode') play(it, IV().data, IV().sel);
   }
   function keyPlayer(k) {
     var v = $('video'), it = P.it, live = !!it && it.type === 'live';
@@ -687,7 +912,6 @@
   }
   function onKey(e) {
     var k = e.keyCode, ae = document.activeElement;
-    diag('tecla', { k: k, view: S.view, setup: setupIdx, foco: S.focus, input: ae && ae.tagName === 'INPUT' ? ae.id : '' });
     if (ae && ae.tagName === 'INPUT') {
       if (k === K.ENTER || k === K.IME_DONE || k === K.IME_CANCEL || k === K.BACK || k === K.ESC) { ae.blur(); e.preventDefault(); }
       return;
@@ -713,6 +937,7 @@
     registerKeys();
     catsL = new VList($('cats'), 'cats');
     itemsL = new VList($('items'), 'items');
+    itemsG = new VGrid($('grid'));
     S.favs = lsGet('xtv_favs', []);
     S.pair = lsGet('xtv_pair', DEFAULT_PAIR);
     var v = $('video');
@@ -730,12 +955,13 @@
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('focusout', function (e) {
       var t = e.target;
-      if (t && t.tagName === 'INPUT') diag('campo.saiu', { id: t.id, tamanho: (t.value || '').length });
+      if (t && t.id === 'q') { closeSearchInput(); return; }
       setTimeout(drawSetup, 0);
     });
-    document.addEventListener('focusin', function (e) {
-      var t = e.target;
-      if (t && t.tagName === 'INPUT') diag('campo.entrou', { id: t.id });
+    var qTimer = null;
+    $('q').addEventListener('input', function () {
+      clearTimeout(qTimer);
+      qTimer = setTimeout(runSearch, 600);
     });
 
     var c = lsGet('xtv_cfg', null);
