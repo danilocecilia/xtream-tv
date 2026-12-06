@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Abrir Free My TV</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0f17;color:#e6eaf2;font-family:Arial,sans-serif}
+.c{position:absolute;top:50%;left:50%;width:1000px;margin:-180px 0 0 -500px;text-align:center}
+h1{font-size:56px;margin:0 0 24px} p{font-size:30px;color:#9fb3d9;margin:12px 0}
+</style></head><body><div class="c">
+<h1>Abrir Free My TV ao ligar</h1>
+<p>O serviço roda em segundo plano e abre o Free My TV quando a TV liga.</p>
+<p id="st">Iniciando o serviço…</p>
+<p>OK abre o Free My TV · Voltar sai</p>
+</div>
+<script>
+(function () {
+  var SVC = 'XtvAutoStr.Service', APP = 'FreeMyTVio.FreeMyTV';
+  var st = document.getElementById('st');
+  try {
+    tizen.application.launch(SVC, function () { st.textContent = 'Serviço em execução.'; },
+      function (e) { st.textContent = 'Não consegui iniciar o serviço: ' + (e && e.message); });
+  } catch (e) { st.textContent = 'Fora da TV: ' + e.message; }
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === 13) { try { tizen.application.launch(APP); } catch (x) {} }
+    if (e.keyCode === 10009) { try { tizen.application.getCurrentApplication().exit(); } catch (x) {} }
+  });
+})();
+</script></body></html>

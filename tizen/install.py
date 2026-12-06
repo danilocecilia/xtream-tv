@@ -4,6 +4,10 @@
     python3 tizen/install.py 192.168.86.163              # instala ou atualiza e abre
     python3 tizen/install.py 192.168.86.163 --check      # so conecta e mostra as capacidades da TV
     python3 tizen/install.py 192.168.86.163 --uninstall  # remove
+    python3 tizen/install.py 192.168.86.163 --duid       # mostra o DUID da TV (para certificado Samsung)
+    python3 tizen/install.py 192.168.86.163 --wgt outro.wgt --device-profile device-profile.xml
+        # instala outro pacote; em TVs Tizen 4.0 e anteriores com certificado Samsung, envia antes o
+        # device profile (o mesmo que o "Permit to install applications" do Tizen Studio)
 
 Adaptado do tizen/install.py do Free My TV (https://github.com/simbasjungles/free-my-tv, licenca MIT,
 Copyright (c) simbasjungles). Fala o protocolo SDB direto (porta 26101): so precisa de Python 3.
@@ -134,13 +138,25 @@ def this_computer(ip):
         return 'this computer\'s IP'
 
 
+def opt(name):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return None
+
+
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    global WGT
+    if opt('--wgt'):
+        WGT = os.path.abspath(opt('--wgt'))
+    values = {opt('--wgt'), opt('--device-profile')}
+    args = [a for a in sys.argv[1:] if not a.startswith('--') and a not in values]
     if len(args) != 1:
         sys.exit(__doc__)
     ip = args[0]
     uninstall = '--uninstall' in sys.argv
-    if uninstall or '--check' in sys.argv:
+    if uninstall or '--check' in sys.argv or '--duid' in sys.argv:
         # Removing needs only the app's ids: the manifest the package is built from has them, so no build is needed.
         with open(os.path.join(ROOT, 'tizen', 'config.xml'), encoding='utf-8') as f:
             manifest = f.read()
@@ -178,6 +194,10 @@ def main():
     if '--check' in sys.argv:
         for k in sorted(caps): print('  %s: %s' % (k, caps[k]))
         return
+    if '--duid' in sys.argv:
+        out = sdb.shell('0 getduid', r'[A-Z0-9]{10,}', 15).strip()
+        print('DUID: ' + out.splitlines()[-1].strip() if out else 'A TV nao respondeu ao getduid.')
+        return
 
     if uninstall:
         out = sdb.shell('0 vd_appuninstall ' + package, r'spend time', 120).strip()
@@ -192,6 +212,13 @@ def main():
     remote = caps.get('sdk_toolpath', default_path).rstrip('/') + '/XtreamTV-tizen.wgt'
     with open(WGT, 'rb') as f:
         data = f.read()
+    if opt('--device-profile'):
+        with open(opt('--device-profile'), 'rb') as f:
+            profile = f.read()
+        if not profile.lstrip().startswith(b'<'):
+            sys.exit('O arquivo de --device-profile nao e um XML de device profile.')
+        sdb.push(caps.get('sdk_toolpath', default_path).rstrip('/') + '/device-profile.xml', profile)
+        print('Device profile enviado (registro do certificado Samsung na TV).')
     print('Copying the app to the TV ...')
     sdb.push(remote, data)
     print('Installing ...')

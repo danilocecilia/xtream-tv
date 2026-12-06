@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/danilocecilia/xtream-tv/autostart" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="XtvAutoStr.AutoStart" package="XtvAutoStr" required_version="3.0"/>
+    <name>Abrir Free My TV</name>
+    <author href="https://github.com/danilocecilia/xtream-tv">Xtream TV</author>
+    <description>Abre o Free My TV quando a TV liga.</description>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+    <access origin="*" subdomains="true"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:profile name="tv-samsung"/>
+    <tizen:service id="XtvAutoStr.Service" on-boot="true" auto-restart="true">
+        <tizen:content src="service.js"/>
+        <tizen:name>AutoStart</tizen:name>
+        <tizen:description>Abre o Free My TV quando a TV liga</tizen:description>
+    </tizen:service>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>
