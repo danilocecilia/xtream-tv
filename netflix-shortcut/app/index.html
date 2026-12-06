@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Netflix TV</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ddd;font-family:Arial,sans-serif}
+#m{position:absolute;top:50%;left:0;right:0;margin-top:-30px;text-align:center;font-size:40px}
+</style></head><body><div id="m">Abrindo a Netflix…</div>
+<script>
+/*
+ * Atalho para a Netflix numa Samsung de 2017/2018: abrir a Netflix pelo launch do Tizen (ou pela API REST)
+ * deixa a tela preta; pelo servidor DIAL da propria TV (o caminho do cast) ela abre normal.
+ */
+(function () {
+  var DIAG = 'http://192.168.86.47:8080/diag';
+  var msg = document.getElementById('m');
+  function diag(ev, d) { try { new Image().src = DIAG + '?v=nf1&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent('netflix-atalho ' + ev + ' ' + (d || '')) + '&t=' + Date.now(); } catch (e) {} }
+  function exitNow() { try { tizen.application.getCurrentApplication().exit(); } catch (e) {} }
+  function exitWhenHidden() {
+    var done = false;
+    function go() { if (!done) { done = true; exitNow(); } }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) setTimeout(go, 500); });
+    setTimeout(go, 20000);
+  }
+  function fail(why) {
+    diag('falhou', why);
+    msg.textContent = 'Não consegui abrir a Netflix (' + why + '). Voltar sai.';
+  }
+  document.addEventListener('keydown', function (e) { if (e.keyCode === 10009) exitNow(); });
+  try {
+    var x = new XMLHttpRequest();
+    x.open('POST', 'http://127.0.0.1:8080/ws/apps/Netflix', true);
+    x.timeout = 15000;
+    x.setRequestHeader('Content-Type', 'text/plain; charset=utf-8');
+    x.onload = function () {
+      if (x.status === 201 || x.status === 200) { diag('dial.ok', 'HTTP ' + x.status); exitWhenHidden(); }
+      else fail('DIAL respondeu HTTP ' + x.status);
+    };
+    x.onerror = function () { fail('sem resposta do DIAL'); };
+    x.ontimeout = function () { fail('tempo esgotado no DIAL'); };
+    x.send('');
+  } catch (e) { fail(e.message); }
+})();
+</script></body></html>
