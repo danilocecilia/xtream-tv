@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xtream TV</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="setup" class="view">
+  <div class="card">
+    <h1>Xtream TV</h1>
+    <p class="hint">Setas para navegar · OK para editar um campo ou apertar um botão</p>
+    <div class="field nav" data-id="host"><label>Servidor</label><input id="fHost" type="text" placeholder="http://servidor.com" autocomplete="off"></div>
+    <div class="field nav" data-id="user"><label>Usuário</label><input id="fUser" type="text" autocomplete="off"></div>
+    <div class="field nav" data-id="pass"><label>Senha</label><input id="fPass" type="password" autocomplete="off"></div>
+    <div class="btns">
+      <div class="btn nav" data-id="login">Entrar</div>
+      <div class="btn nav" data-id="pair">Receber do computador</div>
+    </div>
+    <div class="field nav" data-id="pairAddr"><label>Computador (recebe dados e diagnóstico)</label><input id="fPair" type="text" autocomplete="off"></div>
+    <div id="setupMsg" class="msg"></div>
+  </div>
+</div>
+
+<div id="home" class="view hidden">
+  <div id="tabs">
+    <div class="tab" data-s="live">Ao vivo</div>
+    <div class="tab" data-s="vod">Filmes</div>
+    <div class="tab" data-s="series">Séries</div>
+    <div class="tab" data-s="acct">Conta</div>
+    <div id="crumb"></div>
+  </div>
+  <div id="main">
+    <div id="catsPane" class="pane">
+      <div class="paneHead"><span id="catsHead">Categorias</span></div>
+      <div id="cats" class="list"></div>
+    </div>
+    <div id="itemsPane" class="pane">
+      <div class="paneHead"><span id="itemsHead"></span><span id="itemsCount"></span></div>
+      <div id="items" class="list"></div>
+      <div id="itemsMsg" class="msg hidden"></div>
+    </div>
+  </div>
+  <div id="footer">OK abre · ◀ ▶ troca de coluna · ▲ no topo vai às abas · CH+/CH− pula página · Amarelo favorita · Voltar</div>
+</div>
+
+<div id="player" class="view hidden">
+  <video id="video" preload="auto"></video>
+  <div id="spin" class="hidden"><div class="spinner"></div></div>
+  <div id="osd">
+    <div id="osdTitle"></div>
+    <div id="osdSub"></div>
+    <div id="osdBar"><div id="osdFill"></div></div>
+    <div id="osdTime"></div>
+  </div>
+  <div id="perr" class="hidden"></div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="vendor/hls.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

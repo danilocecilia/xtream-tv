@@ -1,0 +1,16 @@
+{
+  "name": "xtream-tv",
+  "version": "1.0.0",
+  "description": "Player Xtream Codes (ao vivo, filmes e séries) para TVs Samsung Tizen, via TizenBrew",
+  "packageType": "app",
+  "appName": "Xtream TV",
+  "appPath": "app/index.html",
+  "keys": [
+    "MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop",
+    "MediaFastForward", "MediaRewind", "ChannelUp", "ChannelDown",
+    "ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue"
+  ],
+  "evaluateScriptOnDocumentStart": false,
+  "files": ["app", "README.md"],
+  "license": "MIT"
+}
