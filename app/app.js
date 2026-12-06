@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
   var K = {
@@ -234,7 +234,7 @@
     S.view = v;
   }
   function setItemsMsg(t) { var m = $('itemsMsg'); m.textContent = t || ''; show(m, !!t); }
-  function setupMsg(t, isErr) { var m = $('setupMsg'); m.textContent = t || ''; m.classList.toggle('err', !!isErr); }
+  function setupMsg(t, isErr) { var m = $('setupMsg'); m.textContent = t || ''; m.classList.toggle('err', !!isErr); if (t) diag('tela', t); }
   function fail(msg, e) {
     var det = (e && e.info) || {};
     var txt = msg + ': ' + (e ? e.message : '') + (det.status ? ' [HTTP ' + det.status + ']' : '');
@@ -522,6 +522,7 @@
   function doLogin() {
     savePair();
     var c = readForm();
+    diag('login.campos', { host: c.host.length, user: c.user.length, pass: c.pass.length });
     if (!c.host || !c.user || !c.pass) { setupMsg('Preencha servidor, usuário e senha.', true); return; }
     setupMsg('Conectando…');
     login(c).then(function (d) {
@@ -657,6 +658,7 @@
   }
   function onKey(e) {
     var k = e.keyCode, ae = document.activeElement;
+    diag('tecla', { k: k, view: S.view, setup: setupIdx, foco: S.focus, input: ae && ae.tagName === 'INPUT' ? ae.id : '' });
     if (ae && ae.tagName === 'INPUT') {
       if (k === K.ENTER || k === K.IME_DONE || k === K.IME_CANCEL || k === K.BACK || k === K.ESC) { ae.blur(); e.preventDefault(); }
       return;
@@ -697,7 +699,15 @@
       playErr('O player (' + P.mode + ') não conseguiu tocar. Código ' + (er ? er.code : '?') + '.');
     });
     document.addEventListener('keydown', onKey, true);
-    document.addEventListener('focusout', function () { setTimeout(drawSetup, 0); });
+    document.addEventListener('focusout', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'INPUT') diag('campo.saiu', { id: t.id, tamanho: (t.value || '').length });
+      setTimeout(drawSetup, 0);
+    });
+    document.addEventListener('focusin', function (e) {
+      var t = e.target;
+      if (t && t.tagName === 'INPUT') diag('campo.entrou', { id: t.id });
+    });
 
     var c = lsGet('xtv_cfg', null);
     diag('boot', { ua: navigator.userAgent, page: location.href.split('?')[0], temConfig: !!(c && c.host) });
