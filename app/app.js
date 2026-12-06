@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.4.0';
+  var VERSION = '1.4.1';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -1261,9 +1261,17 @@
     });
     document.addEventListener('keydown', onKey, true);
     // Avisa o servico de autostart que o Xtream TV esta na tela, para ele nao abrir o Free My TV por cima.
+    var aliveLogged = false;
     setInterval(function () {
       if (document.hidden) return;
-      try { new Image().src = 'http://127.0.0.1:8095/alive?app=XtreamTV&t=' + Date.now(); } catch (e) { /* sem servico */ }
+      try {
+        var x = new XMLHttpRequest();
+        x.open('GET', 'http://127.0.0.1:8095/alive?app=XtreamTV&t=' + Date.now(), true);
+        x.timeout = 3000;
+        x.onload = function () { if (!aliveLogged) { aliveLogged = true; diag('alive.ok', 'HTTP ' + x.status); } };
+        x.onerror = x.ontimeout = function () { if (!aliveLogged) { aliveLogged = true; diag('alive.falhou', 'sem resposta do servico'); } };
+        x.send();
+      } catch (e) { if (!aliveLogged) { aliveLogged = true; diag('alive.falhou', e.message); } }
     }, 5000);
     document.addEventListener('focusout', function (e) {
       var t = e.target;

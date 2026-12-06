@@ -54,9 +54,11 @@ function vigiarApps() {
   Object.keys(VOLTA_PARA_FMTV).forEach(function (id) {
     appState(id, function (st) {
       if (!st) return;
+      // Samsung pre-carrega a Netflix escondida (running, visible=false) e a encerra quando precisa de memoria.
+      // So conta como "o usuario saiu do app" se ele estava rodando E visivel na consulta anterior.
       var antes = appRunning[id];
-      appRunning[id] = !!st.running;
-      if (antes === true && !st.running) {
+      appRunning[id] = { running: !!st.running, visible: !!st.visible };
+      if (antes && antes.running && antes.visible && !st.running) {
         setTimeout(function () {
           var nosso = nossoNaTela();
           if (nosso) { diag('fechou.sem-volta', VOLTA_PARA_FMTV[id] + ' fechou, mas ' + nosso + ' esta na tela'); return; }
@@ -74,7 +76,7 @@ function diag(ev, d) {
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,
-      path: '/diag?v=as7&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
+      path: '/diag?v=as10&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     req.on('error', function () {});
     req.setTimeout(3000, function () { req.abort(); });
@@ -101,13 +103,35 @@ function launch(why, force) {
 // por aqui (http://127.0.0.1:8095/alive?app=...) a cada 5 s enquanto estao na tela.
 var alive = { t: 0, app: '' };
 try {
-  http.createServer(function (req, res) {
+  var srv = http.createServer(function (req, res) {
     var m = /[?&]app=([^&]*)/.exec(req.url || '');
+    if (!alive.t) diag('alive.primeiro', 'aviso recebido de ' + (m ? decodeURIComponent(m[1]) : '?'));
     alive.t = Date.now(); alive.app = m ? decodeURIComponent(m[1]) : '?';
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }); res.end();
-  }).listen(8095, '127.0.0.1');
+  });
+  srv.on('error', function (e) { diag('alive.erro', (e.code || '') + ' ' + e.message); });
+  srv.on('listening', function () { diag('alive.escutando', 'porta 8095'); });
+  srv.listen(8095, '127.0.0.1');
 } catch (e) { diag('alive.erro', e.message); }
-function nossoNaTela() { return Date.now() - alive.t < 12000 ? alive.app : ''; }
+// A TV isola os pacotes: o Xtream TV nao alcanca este servidor. Por isso o servico tambem consulta o
+// gerenciador de apps (getAppsContext), que enxerga apps de Developer Mode. Atualizado a cada 2 s.
+var NOSSOS = { 'XtreamTVap.XtreamTV': 'XtreamTV' };
+var rodando = {}, ctxLogged = false;
+function atualizarContextos() {
+  try {
+    tizen.application.getAppsContext(function (list) {
+      var r = {};
+      for (var i = 0; i < list.length; i++) r[list[i].appId] = true;
+      rodando = r;
+      if (!ctxLogged) { ctxLogged = true; diag('contextos', Object.keys(r).join(',').slice(0, 700)); }
+    }, function (e) { if (!ctxLogged) { ctxLogged = true; diag('contextos.erro', e && e.message); } });
+  } catch (e) { if (!ctxLogged) { ctxLogged = true; diag('contextos.excecao', e.message); } }
+}
+function nossoNaTela() {
+  if (Date.now() - alive.t < 12000) return alive.app;
+  for (var id in NOSSOS) if (NOSSOS.hasOwnProperty(id) && rodando[id]) return NOSSOS[id];
+  return '';
+}
 
 function safeLaunch(why) {
   var nosso = nossoNaTela();
@@ -171,6 +195,8 @@ exports.onStart = function () {
     setTimeout(function () { safeLaunch('boot+25s'); }, 25000);
   }
   setInterval(vigiarApps, 2000);
+  setInterval(atualizarContextos, 2000);
+  atualizarContextos();
 };
 exports.onRequest = function () { diag('request', 'servico chamado'); };
 exports.onExit = function () { diag('fim', 'servico encerrado'); };
