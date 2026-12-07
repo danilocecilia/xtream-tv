@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.4.1';
+  var VERSION = '1.4.2';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
   var DEFAULT_PAIR = '192.168.86.47:8080';
   var ROWS = 12;
@@ -818,7 +818,9 @@
   var TM = { rows: [], sel: 0 };
   function trackMenuOpen() { return !$('tracks').classList.contains('hidden'); }
   function buildTrackMenu() {
-    var T = P.tracks, rows = [], i;
+    var T = P.tracks || { audio: [], text: [] }, rows = [], i;
+    rows.push({ kind: 'r', label: 'Recomeçar do início' });
+    if (!P.av) { rows.push({ head: '   Áudio e legendas: só no player Samsung' }); TM.rows = rows; return; }
     rows.push({ head: 'Áudio' });
     if (!T.audio.length) rows.push({ head: '   (sem faixas de áudio informadas)' });
     for (i = 0; i < T.audio.length; i++) rows.push({ kind: 'a', tr: T.audio[i], on: T.audio[i].index === P.audio });
@@ -834,15 +836,15 @@
       if (r.head) { d.className = 'th'; d.textContent = r.head; }
       else {
         d.className = 'tr' + (i === TM.sel ? ' sel' : '');
-        d.textContent = (r.on ? '✓  ' : '     ') + (r.tr ? r.tr.name + (r.tr.info ? '   ' + r.tr.info : '') : 'Desligadas');
+        d.textContent = r.kind === 'r' ? r.label
+          : (r.on ? '✓  ' : '     ') + (r.tr ? r.tr.name + (r.tr.info ? '   ' + r.tr.info : '') : 'Desligadas');
       }
       box.appendChild(d);
     }
   }
   function openTrackMenu() {
-    if (!P.av) { toast('Faixas de áudio e legenda só no app instalado na TV (player Samsung).'); osdShow(); return; }
     buildTrackMenu();
-    TM.sel = 0; trackMove(1);
+    TM.sel = 0;
     show($('tracks'), true); drawTrackMenu();
   }
   function trackMove(d) {
@@ -850,12 +852,18 @@
     do { n += d; } while (n >= 0 && n < TM.rows.length && TM.rows[n].head);
     if (n >= 0 && n < TM.rows.length) TM.sel = n;
   }
+  function restartItem() {
+    if (P.av) { try { AV().seekTo(0, function () { updateOsdTime(); }, function () {}); } catch (e) { /* ignora */ } }
+    else { try { $('video').currentTime = 0; } catch (e) { /* ignora */ } }
+    toast('Do início'); osdShow();
+  }
   function keyTracks(k) {
     switch (k) {
       case K.UP: trackMove(-1); drawTrackMenu(); return true;
       case K.DOWN: trackMove(1); drawTrackMenu(); return true;
       case K.ENTER:
         var r = TM.rows[TM.sel];
+        if (r && r.kind === 'r') { restartItem(); show($('tracks'), false); return true; }
         if (r && r.kind === 'a') { selectAudio(r.tr); lsSet('xtv_aud', r.tr.code); toast('Áudio: ' + r.tr.name); }
         if (r && r.kind === 's') { selectSub(r.tr); lsSet('xtv_sub', r.tr ? r.tr.code : 'off'); toast('Legendas: ' + (r.tr ? r.tr.name : 'desligadas')); }
         buildTrackMenu(); drawTrackMenu();
@@ -869,7 +877,7 @@
     stopVideo();
     if (canAV(it)) {
       show($('spin'), true); show($('perr'), false);
-      $('osdTitle').textContent = it.label || it.name; $('osdSub').textContent = 'OK: áudio e legendas';
+      $('osdTitle').textContent = it.label || it.name; $('osdSub').textContent = 'OK: opções (recomeçar, áudio e legendas)';
       startAV(it);
       return;
     }
