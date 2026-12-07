@@ -13,7 +13,8 @@ var http = require('http');
 var os = require('os');
 
 var APP = 'FreeMyTVio.FreeMyTV';
-var DIAG = { host: '192.168.86.47', port: 8080 };
+// Vazio: sem telemetria. Para depurar, ponha o IP do seu computador (ex.: { host: '192.168.0.10', port: 8080 }).
+var DIAG = { host: '', port: 8080 };
 var lastTick = Date.now();
 var lastLaunch = 0;
 var apiUp = null;
@@ -73,6 +74,7 @@ function vigiarApps() {
 }
 
 function diag(ev, d) {
+  if (!DIAG.host) return;
   try {
     var line = ('autostart ' + ev + (d ? ' ' + d : '')).slice(0, 800);
     var req = http.get({ host: DIAG.host, port: DIAG.port,

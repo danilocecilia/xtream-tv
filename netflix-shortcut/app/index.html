@@ -10,9 +10,9 @@ html,body{margin:0;height:100%;background:#000;color:#ddd;font-family:Arial,sans
  * deixa a tela preta; pelo servidor DIAL da propria TV (o caminho do cast) ela abre normal.
  */
 (function () {
-  var DIAG = 'http://192.168.86.47:8080/diag';
+  var DIAG = '';   // vazio: sem diagnóstico. Para depurar: 'http://<IP do computador>:8080/diag'
   var msg = document.getElementById('m');
-  function diag(ev, d) { try { new Image().src = DIAG + '?v=nf1&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent('netflix-atalho ' + ev + ' ' + (d || '')) + '&t=' + Date.now(); } catch (e) {} }
+  function diag(ev, d) { if (!DIAG) return; try { new Image().src = DIAG + '?v=nf1&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent('netflix-atalho ' + ev + ' ' + (d || '')) + '&t=' + Date.now(); } catch (e) {} }
   function exitNow() { try { tizen.application.getCurrentApplication().exit(); } catch (e) {} }
   function exitWhenHidden() {
     var done = false;

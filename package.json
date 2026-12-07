@@ -1,6 +1,6 @@
 {
   "name": "xtream-tv",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Player Xtream Codes (ao vivo, filmes e séries) para TVs Samsung Tizen, via TizenBrew",
   "packageType": "app",
   "appName": "Xtream TV",

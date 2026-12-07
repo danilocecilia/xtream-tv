@@ -52,8 +52,8 @@ Developer Mode Host PC IP points at your computer.
 ## Privacy
 
 The app only talks to the IPTV server you configure, plus a computer for diagnostics. That computer is the
-**Computador** field in setup (`192.168.86.47:8080` by default, the author's development machine on their home
-network). Diagnostics mask your username and password. Clear the field to turn diagnostics off.
+**Computador** field in setup, which is empty by default. With it empty, nothing is sent. Diagnostics mask your
+username and password.
 
 ## Licenses
 
@@ -114,8 +114,7 @@ do Developer Mode da TV apontando para o seu computador.
 ### Privacidade
 
 O app só fala com o servidor IPTV configurado e com um computador de diagnóstico. Esse computador é o campo
-**Computador** da configuração (vem com `192.168.86.47:8080`, a máquina de desenvolvimento do autor na rede de casa).
-O diagnóstico mascara usuário e senha. Deixe o campo vazio para desligar o diagnóstico.
+**Computador** da configuração, que vem vazio. Com ele vazio, nada é enviado. O diagnóstico mascara usuário e senha.
 
 ### Licenças
 

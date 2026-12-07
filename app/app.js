@@ -7,9 +7,9 @@
 (function () {
   'use strict';
 
-  var VERSION = '1.4.2';
+  var VERSION = '1.4.3';
   var HOME_APP = 'FreeMyTVio.FreeMyTV';
-  var DEFAULT_PAIR = '192.168.86.47:8080';
+  var DEFAULT_PAIR = '';   // vazio: sem diagnóstico até alguém preencher o campo Computador
   var ROWS = 12;
   var K = {
     LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13, BACK: 10009, ESC: 27, BACKSPACE: 8,

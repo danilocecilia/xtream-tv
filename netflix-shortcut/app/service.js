@@ -6,10 +6,14 @@
 var http = require('http');
 var os = require('os');
 
+// Vazio: sem diagnóstico. Para depurar, ponha o IP do seu computador.
+var DIAG_HOST = '';
+
 function diag(ev, d) {
+  if (!DIAG_HOST) return;
   try {
     var line = ('netflix-servico ' + ev + (d ? ' ' + d : '')).slice(0, 500);
-    var r = http.get({ host: '192.168.86.47', port: 8080,
+    var r = http.get({ host: DIAG_HOST, port: 8080,
       path: '/diag?v=nf2&e=' + encodeURIComponent(ev) + '&d=' + encodeURIComponent(line) + '&t=' + Date.now() },
       function (res) { res.resume(); });
     r.on('error', function () {});
